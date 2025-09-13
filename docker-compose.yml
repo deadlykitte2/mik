@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  openvpn-server:
+    image: kylemanna/openvpn
+    container_name: openvpn-server
+    ports:
+      - "1194:1194/udp"
+      - "8280:8280"    # Winbox port
+      - "8340:8340"    # WebFig port
+      - "22112:22112"  # SSH port
+      - "9280:9280"    # API port
+      - "9281:9281"    # API-SSL port
+    volumes:
+      - ./openvpn-certs:/etc/openvpn
+      - ./openvpn-server.conf:/etc/openvpn/openvpn.conf
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+    environment:
+      - OVPN_SERVER=10.8.0.0/24
+    command: >
+      bash -c "
+        if [ ! -f /etc/openvpn/ca.crt ]; then
+          echo 'Generating certificates...'
+          ovpn_genconfig -u udp://YOUR_VPN_SERVER_IP
+          ovpn_initpki nopass
+          easyrsa build-client-full client1 nopass
+        fi
+        ovpn_run
+      "
+
+  mikrotik-proxy:
+    image: nginx:alpine
+    container_name: mikrotik-proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - openvpn-server
+    restart: unless-stopped
+
+networks:
+  default:
+    driver: bridge
